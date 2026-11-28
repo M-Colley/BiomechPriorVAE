@@ -6,8 +6,8 @@ The review covers the tracked Python, MATLAB and Bash source, the exploratory no
 
 | Area | Previous behavior | Correction |
 | --- | --- | --- |
-| Training scaler | Averaged batch means and within-batch variances, losing between-batch variance and weighting a short final batch equally | Fit population statistics over every selected training frame with `StandardScaler.partial_fit` |
-| VAE loss | For `(batch, time, latent)` tensors, KL reduction summed the time axis and averaged latent coordinates | Sum the final latent axis and average frames; for a one-frame, 24-latent model this makes KL 24 times the old value at the same beta |
+| Training scaler | Averaged batch means and within-batch variances, so the stored statistics deviate slightly from the population values; the effect is numerical only | Fit exact statistics over every selected training frame with `StandardScaler.partial_fit` |
+| VAE training loss | One-frame training batches have shape `(batch, 1, latent)`; KL summed the singleton time axis and averaged latent coordinates, which divides the effective beta by the latent size | Sum the latent axis and average frames, as the code comment states; a 24-latent model now sees 24 times the KL weight at the same beta, so divide beta by 24 to reproduce earlier training; inference evaluates the prior per time step with the Gaussian NLL only, so KL does not enter motion optimization |
 | Training APIs | Ignored dataset arguments, depended on a module-global feature list, used inconsistent defaults and called `.cpu()` on a decoder tuple | Use explicit paths/features, matching 46-feature defaults and decoder means |
 | Dataset windows | Dropped the final two valid one-frame samples; multi-frame force assembly had incompatible shapes | Include every complete window and construct correctly shaped feature tensors |
 | Dataset metadata | Selected ankle moments and right/left forces by fixed array position; some corrupt reads silently yielded omissions or zeros | Resolve joints and feet by name, sum contact bodies by side, and raise contextual errors on invalid reads |
@@ -21,7 +21,7 @@ The review covers the tracked Python, MATLAB and Bash source, the exploratory no
 | Export utilities | Executed dataset work on import, searched upward indefinitely outside a checkout, built autograd graphs and used fixed paths | Use import-safe command-line entry points, paths from `__file__`, inference mode and deterministic sampling |
 | Conversion and display | Default B3D frame count raised an exception, incomplete joint mappings shortened outputs, and the pose viewer spun without sleeping | Read the remaining trial, reject incomplete mappings and yield the CPU |
 
-Changes to the scaler, KL weighting, final-frame inclusion and contact features affect newly trained models. Retrain and save a new checkpoint/scaler pair together; attaching newly computed statistics to the existing checkpoint changes its meaning. Historical simulation results also need reassessment after correcting contact assignment.
+Changes to the KL weighting, final-frame inclusion and contact features affect newly trained models; the scaler correction changes their statistics numerically. Inference with the published checkpoint uses only the Gaussian NLL and is unaffected by the KL change. Retrain and save a new checkpoint/scaler pair together; attaching newly computed statistics to the existing checkpoint changes its meaning. Historical simulation results also need reassessment after correcting contact assignment.
 
 ## Performance improvements
 
